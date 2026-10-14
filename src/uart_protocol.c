@@ -227,6 +227,57 @@ HAL_StatusTypeDef UART_Send_Ping_Reply_DMA(void) {
   return status;
 }
 
+HAL_StatusTypeDef UART_Send_Ping_Request_DMA(void) {
+  if (g_txBusy) {
+    return HAL_BUSY;
+  }
+
+  g_txFrame[0] = UART_COMMAND_SOF0;
+  g_txFrame[1] = UART_COMMAND_SOF1;
+  g_txFrame[2] = ESP32_CMD_PING;
+  g_txFrame[3] = 4U;
+  g_txFrame[4] = 'P';
+  g_txFrame[5] = 'I';
+  g_txFrame[6] = 'N';
+  g_txFrame[7] = 'G';
+  g_txFrame[8] = (uint8_t)(g_txFrame[2] ^ g_txFrame[3] ^ g_txFrame[4] ^
+                           g_txFrame[5] ^ g_txFrame[6] ^ g_txFrame[7]);
+
+  g_txBusy = true;
+  const HAL_StatusTypeDef status =
+      HAL_UART_Transmit_DMA(&huart3, g_txFrame, 9U);
+  if (status != HAL_OK) {
+    g_txBusy = false;
+  }
+  return status;
+}
+
+HAL_StatusTypeDef UART_Send_TestMode_Reply_DMA(uint8_t mode, uint8_t result) {
+  if (mode > 1U || result > 1U) {
+    return HAL_ERROR;
+  }
+  if (g_txBusy) {
+    return HAL_BUSY;
+  }
+
+  g_txFrame[0] = UART_COMMAND_SOF0;
+  g_txFrame[1] = UART_COMMAND_SOF1;
+  g_txFrame[2] = 0x85U;
+  g_txFrame[3] = 2U;
+  g_txFrame[4] = mode;
+  g_txFrame[5] = result;
+  g_txFrame[6] =
+      (uint8_t)(g_txFrame[2] ^ g_txFrame[3] ^ g_txFrame[4] ^ g_txFrame[5]);
+
+  g_txBusy = true;
+  const HAL_StatusTypeDef status =
+      HAL_UART_Transmit_DMA(&huart3, g_txFrame, 7U);
+  if (status != HAL_OK) {
+    g_txBusy = false;
+  }
+  return status;
+}
+
 bool UART_Protocol_IsTxBusy(void) { return g_txBusy; }
 
 uint32_t UART_Protocol_GetDroppedCommandCount(void) {
@@ -236,6 +287,22 @@ uint32_t UART_Protocol_GetDroppedCommandCount(void) {
 uint32_t UART_Protocol_GetErrorCount(void) { return g_uartErrors; }
 
 void HAL_UART_MspInit(UART_HandleTypeDef *huart) {
+  if (huart->Instance == USART1) {
+    __HAL_RCC_GPIOA_CLK_ENABLE();
+    __HAL_RCC_USART1_CLK_ENABLE();
+
+    GPIO_InitTypeDef gpio = {0};
+    gpio.Pin = GPIO_PIN_9;
+    gpio.Mode = GPIO_MODE_AF_PP;
+    gpio.Speed = GPIO_SPEED_FREQ_HIGH;
+    HAL_GPIO_Init(GPIOA, &gpio);
+
+    gpio.Pin = GPIO_PIN_10;
+    gpio.Mode = GPIO_MODE_INPUT;
+    gpio.Pull = GPIO_NOPULL;
+    HAL_GPIO_Init(GPIOA, &gpio);
+    return;
+  }
   if (huart->Instance != USART3) {
     return;
   }

@@ -7,6 +7,26 @@ events trigger both conversions, DMA1 channel 1 fills two alternating
 512-pair blocks, and
 USART3 DMA sends framed samples to the ESP32.
 
+## Upload with the Maple bootloader on Ubuntu
+
+The PlatformIO environment uses STM32Cube, so it uploads through `dfu-util`
+directly rather than switching the firmware to the Arduino Maple framework.
+The current Maple 003 bootloader reports DFU alternate setting 2 at
+`0x08002000`; the linker places the vector table there, leaving the bootloader's
+first 8 KiB intact. Install `dfu-util` (`sudo apt install dfu-util`) if needed.
+
+1. Connect the board over USB and double-tap RESET to enter Maple bootloader
+   mode. Confirm it appears as `1eaf:0003` with `dfu-util -l`.
+2. From the project directory, run `pio run -t upload` (or use PlatformIO's
+   **Upload** action in VS Code).
+3. If PlatformIO cannot find `pio` in a terminal, use the PlatformIO IDE's
+   integrated terminal or run `~/.platformio/penv/bin/pio run -t upload`.
+4. Tap RESET once to start the newly uploaded firmware.
+
+The USB device must be in bootloader mode when the upload command starts. The
+debug serial monitor is a separate UART/USB-serial connection; configure
+`monitor_port` for that adapter if you want to use it.
+
 ## Pin assignment
 
 | Signal | STM32 pin | Peripheral |
@@ -17,7 +37,7 @@ USART3 DMA sends framed samples to the ESP32.
 | CH2 low-gain ADC output | PA3 | ADC2_IN3 |
 | ESP32 RX | PB10 | USART3_TX |
 | ESP32 TX | PB11 | USART3_RX |
-| Debug serial TX/RX | PA9/PA10 | USART1; not used by this firmware |
+| CH340 / USB serial RX/TX | PA9/PA10 | USART1 debug console, 115200 8N1 |
 | Common ground | GND | Connect both boards |
 
 The gain bits select the ADC input pin, not an on-chip programmable gain:
@@ -66,10 +86,26 @@ opcode, length, and payload bytes. Supported opcodes:
 | `0x02` | 1 | Gain mask, bit 0 selects CH1 low range and bit 1 CH2 low range |
 | `0x03` | 1 | Acquisition pause: `0` resumes, `1` pauses |
 | `0x04` | 4 | UART link test: ASCII `PING`; STM32 responds with opcode `0x84` and ASCII `PONG` |
+| `0x05` | 1 | Temporary test mode: `1` pauses ADC/DMA capture, `0` resumes it |
+
+The STM32 USART1 debug console is available through the board's CH340 USB
+serial connection at 115200 baud, 8N1. Enter `help`, `status`, `esp_ping`,
+`test on`, or `test off` in a serial terminal. `esp_ping` sends a PING from
+the STM32 to the ESP32 and reports the PONG round-trip time or timeout on the
+CH340 terminal. This tests the reverse command/response path independently
+of monitoring waveform data. `test on` and `test off` pause/resume only the
+STM32 acquisition; use the ESP32 serial console's corresponding `test on`
+and `test off` commands when you also want its decoder mode to track capture.
 
 The PONG reply uses the same `A5 5A | opcode | length | payload | XOR`
 envelope. Its checksum covers opcode, length, and payload. A pending reply is
 sent after any in-progress waveform DMA transfer completes.
+
+Test-mode acknowledgements use reply opcode `0x85`, length 2, with payload
+`[requested-mode, status]` (`status=0` means accepted). While test mode is on,
+ADC and DMA acquisition are stopped, pending sample blocks are discarded, and
+the firmware does not queue waveform frames. `test off` restarts acquisition
+with a fresh DMA buffer.
 
 ## STM32CubeMX-equivalent setup
 

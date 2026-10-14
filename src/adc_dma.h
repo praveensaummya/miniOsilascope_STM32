@@ -19,6 +19,7 @@ HAL_StatusTypeDef ADC_DMA_Init(void);
 HAL_StatusTypeDef Set_Sampling_Rate(uint32_t freq_hz);
 HAL_StatusTypeDef ADC_DMA_SetGainMask(uint8_t gainMask);
 HAL_StatusTypeDef ADC_DMA_SetPaused(bool paused);
+bool ADC_DMA_IsPaused(void);
 bool ADC_DMA_TakeReadyBlock(uint8_t *blockIndex, const uint32_t **samples);
 uint8_t ADC_DMA_GetGainMask(void);
 uint32_t ADC_DMA_GetDroppedBlockCount(void);

@@ -97,6 +97,10 @@ static HAL_StatusTypeDef StopAcquisition(void) {
     }
     g_dmaRunning = false;
   }
+  if (status == HAL_OK) {
+    g_readyMask = 0U;
+    g_nextBlock = 0U;
+  }
   return status;
 }
 
@@ -239,23 +243,26 @@ HAL_StatusTypeDef ADC_DMA_SetPaused(bool paused) {
   }
 
   if (paused) {
-    const HAL_StatusTypeDef status = HAL_TIM_Base_Stop(&htim2);
+    const HAL_StatusTypeDef status = StopAcquisition();
     if (status == HAL_OK) {
       g_paused = true;
     }
     return status;
   }
+
   g_paused = false;
-  if (!g_dmaRunning && StartAcquisition() != HAL_OK) {
+  if (ConfigureDualMode() != HAL_OK) {
     g_paused = true;
     return HAL_ERROR;
   }
-  const HAL_StatusTypeDef status = HAL_TIM_Base_Start(&htim2);
+  const HAL_StatusTypeDef status = StartAcquisition();
   if (status != HAL_OK) {
     g_paused = true;
   }
   return status;
 }
+
+bool ADC_DMA_IsPaused(void) { return g_paused; }
 
 bool ADC_DMA_TakeReadyBlock(uint8_t *blockIndex, const uint32_t **samples) {
   if (blockIndex == NULL || samples == NULL) {
